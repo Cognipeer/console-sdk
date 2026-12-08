@@ -9,7 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Browser flows, durable element targets and signed-in browser profiles: the client side of browser automation that can
 repeat itself. Additive apart from one type narrowing (see Changed). Needs a Console that serves the browser flows API
-(`/client/v1/browser/flows`); declared flow `outputs` and run `captures` need a Console new enough to have them.
+(`/client/v1/browser/flows`); declared flow `outputs` and run `captures` need a Console new enough to have them. It also
+carries the types for optional header authentication on MCP servers (see Added).
 
 ### Added
 
@@ -43,9 +44,28 @@ repeat itself. Additive apart from one type narrowing (see Changed). Needs a Con
   console messages, failed requests and last dialog the session saw (`BrowserObservations`).
 - **Session settings.** `BrowserSessionConfig` gains `timezoneId`, `actionTimeoutMs`, `navigationTimeoutMs`, `proxy`,
   `extraHTTPHeaders`, `httpCredentials`, `acceptDownloads`, `ignoreHTTPSErrors`, `dialogPolicy` and `storageState`.
+- **Header authentication on MCP servers (types).** `McpServer.exposure` (`McpExposureConfig`) gains the optional
+  `headerAuth: McpHeaderAuthConfig` (`{ enabled, headerName }`), and `client.mcp.createServer()` /
+  `updateServer()` accept it. It lets a client that cannot send `Authorization: Bearer` but can send one custom
+  header (for example Claude's custom connectors) call the server's MCP routes. It is off by default, and
+  `Authorization: Bearer` keeps working on every server. The header name is 1 to 64 letters, digits or hyphens;
+  `Authorization` and other reserved names (`Cookie`, `Host`, `Content-*`, ...) are refused with a 400. The header
+  carries the API token itself, without `Bearer`; a token used this way must be limited to that one server and to the
+  MCP service, or the Console answers 403 with the code `mcp_header_token_not_scoped`. New types
+  `McpHeaderAuthConfig` and `McpExposureInput`, the latter derived from `McpExposureConfig` (every field optional;
+  `headerAuth` may also be `null`). Needs a Console that serves header authentication. The SDK calls the API-token
+  routes only, so it has no methods for the per-server connector secret, which is managed in the Console dashboard
+  (session-authenticated routes).
 
 ### Changed
 
+- **`exposure` on `McpServerCreateRequest` and `McpServerUpdateRequest` is now `McpExposureInput`: every field is
+  optional.** A Console that serves header authentication keeps the stored values of the `exposure` fields an update
+  does not name (earlier Consoles replaced the whole object, which reset the access mode to `token`); on create a
+  field left out takes its default.
+  `headerAuth: { enabled: false, headerName }` switches header authentication off and keeps the name (send the stored
+  name); `headerAuth: null` clears it.
+  Code that sent a full `McpExposureConfig` compiles unchanged.
 - **`BrowserActionWait` no longer declares `ref`.** The API never accepted it on a `wait` (browser request bodies are
   strict, so it answered `400`); the type now matches. Wait on a `selector`, `text`, `ms` or `loadState`.
 - `BrowserScreenshotInput` and `BrowserExtractInput` now extend `BrowserTarget`. They keep `ref` and `selector`.

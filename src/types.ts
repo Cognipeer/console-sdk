@@ -7584,10 +7584,48 @@ export interface McpStdioConfig {
   };
 }
 
+/**
+ * Header authentication of an MCP server: lets a client that cannot send
+ * `Authorization: Bearer` (one that offers a single custom header for its
+ * credential) call the server's MCP routes.
+ *
+ * Off by default. `Authorization: Bearer <token>` keeps working on every server
+ * whatever this says. `headerName` holds a header NAME only, never a secret: 1 to
+ * 64 characters, letters, digits and hyphens (no underscore), starting and ending
+ * with a letter or digit, compared without regard to case. `Authorization` and
+ * other reserved names (`Cookie`, `Host`, `Content-*`, `X-Forwarded-*`, ...) are
+ * refused with a 400 when `enabled` is `true`. The header carries the credential
+ * itself, with no `Bearer` prefix.
+ */
+export interface McpHeaderAuthConfig {
+  enabled: boolean;
+  headerName: string;
+}
+
 export interface McpExposureConfig {
   protocols: Array<'streamable-http' | 'sse'>;
   accessMode: 'token' | 'public';
+  /** Header authentication. Absent when it was never configured (off). */
+  headerAuth?: McpHeaderAuthConfig;
 }
+
+/**
+ * The `exposure` a create or update may send: `McpExposureConfig` with every
+ * field optional (`headerAuth` may also be `null`).
+ *
+ * An update that names only some fields KEEPS the stored value of the others, so
+ * `{ headerAuth: { enabled: true, headerName: 'X-API-Key' } }` leaves the
+ * protocols and the access mode as they are. On create a field left out takes its
+ * default: both protocols, `'token'`, header authentication off.
+ *
+ * `headerAuth: { enabled: false, headerName }` switches header authentication off
+ * and keeps the name (send the stored name; the name is checked only when
+ * `enabled` is `true`); `headerAuth: null` clears the setting (the name is
+ * forgotten and the server's connector secret, if it has one, is removed).
+ */
+export type McpExposureInput = Partial<Omit<McpExposureConfig, 'headerAuth'>> & {
+  headerAuth?: McpHeaderAuthConfig | null;
+};
 
 /**
  * Guardrail binding for an MCP server's tool calls.
@@ -7665,7 +7703,7 @@ export interface McpServerCreateRequest {
   upstreamBaseUrl?: string;
   remoteConfig?: McpRemoteConfig;
   stdioConfig?: McpStdioConfig;
-  exposure?: McpExposureConfig;
+  exposure?: McpExposureInput;
   guardrail?: McpGuardrailConfig;
   /** @deprecated Send `guardrail`. Accepted for one more release; where both
    *  are sent, `guardrail` wins. */
@@ -7682,7 +7720,7 @@ export interface McpServerUpdateRequest {
   upstreamBaseUrl?: string;
   remoteConfig?: McpRemoteConfig;
   stdioConfig?: McpStdioConfig;
-  exposure?: McpExposureConfig;
+  exposure?: McpExposureInput;
   guardrail?: McpGuardrailConfig;
   /** @deprecated Send `guardrail`. Accepted for one more release; where both
    *  are sent, `guardrail` wins. */
