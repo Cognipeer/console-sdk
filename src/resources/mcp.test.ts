@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { McpResource, McpServerHandle, McpHubsResource } from './mcp';
 import { createMockHttp } from '../test/mockHttp';
+import type { McpServer, McpServerCreateRequest, McpServerUpdateRequest } from '../types';
 
 describe('McpResource', () => {
   it('wires up the console handle and hubs sub-resource', () => {
@@ -49,6 +50,52 @@ describe('McpResource', () => {
     expect(http.request).toHaveBeenCalledWith('PATCH', '/api/client/v1/mcp/srv1', {
       body: { name: 'Renamed' },
     });
+  });
+
+  it('sends exposure.headerAuth when creating a server', async () => {
+    const http = createMockHttp();
+    const server = {
+      key: 'srv1',
+      exposure: {
+        protocols: ['streamable-http', 'sse'],
+        accessMode: 'token',
+        headerAuth: { enabled: true, headerName: 'X-API-Key' },
+      },
+    } as McpServer;
+    http.request.mockResolvedValue({ server });
+    const resource = new McpResource(http);
+    const params: McpServerCreateRequest = {
+      name: 'My Server',
+      upstreamAuth: { type: 'none' },
+      exposure: { headerAuth: { enabled: true, headerName: 'X-API-Key' } },
+    };
+
+    const result = await resource.createServer(params);
+
+    expect(http.request).toHaveBeenCalledWith('POST', '/api/client/v1/mcp', { body: params });
+    expect(result.exposure.headerAuth).toEqual({ enabled: true, headerName: 'X-API-Key' });
+  });
+
+  it('sends a partial exposure update: header authentication on, off, or cleared', async () => {
+    const http = createMockHttp();
+    http.request.mockResolvedValue({ server: { key: 'srv1' } });
+    const resource = new McpResource(http);
+    const on: McpServerUpdateRequest = {
+      exposure: { headerAuth: { enabled: true, headerName: 'X-API-Key' } },
+    };
+    const off: McpServerUpdateRequest = {
+      exposure: { headerAuth: { enabled: false, headerName: 'X-API-Key' } },
+    };
+    const cleared: McpServerUpdateRequest = { exposure: { headerAuth: null } };
+
+    await resource.updateServer('srv1', on);
+    await resource.updateServer('srv1', off);
+    await resource.updateServer('srv1', cleared);
+
+    const path = '/api/client/v1/mcp/srv1';
+    expect(http.request).toHaveBeenNthCalledWith(1, 'PATCH', path, { body: on });
+    expect(http.request).toHaveBeenNthCalledWith(2, 'PATCH', path, { body: off });
+    expect(http.request).toHaveBeenNthCalledWith(3, 'PATCH', path, { body: cleared });
   });
 
   it('deletes a tenant MCP server', async () => {
